@@ -207,10 +207,14 @@ function localParse(text){
     if(m&&+m[1]<24&&(!m[2]||+m[2]<60)){time=pad(+m[1])+":"+(m[2]||"00")}
   }
   const strip=s=>{let r=s.replace(DR,"").replace(TR,"").replace(/depois de amanh[ãa]|\bamanh[ãa](?!\w)|\bhoje\b/gi,"").replace(WD,"");
-    for(let n=0;n<4;n++)r=r.replace(/^[\s\-–—·:,]+|[\s\-–—·:,]+$/g,"").replace(/^(?:às?|ás|as|em|no dia|dia|para|pra)\s+/i,"").replace(/\s+(?:às?|ás|as|em|no|dia|para|pra)$/i,"");
+    for(let n=0;n<4;n++)r=r.replace(/^[\s\-–—·:,]+|[\s\-–—·:,]+$/g,"").replace(/^(?:às?|ás|as|em|no dia|dia|para|pra)\s+/i,"").replace(/\s+(?:às?|ás|as|em|no|dia|para|pra)$/i,"").replace(/^(?:às?|ás|as|em|no dia|dia|para|pra)$/i,"");
     return r.trim()};
   let title="",place=null;
   if(di>0){place=fields[0];const rest=fields.slice(di+1);title=rest.length?rest.join(" · "):strip(fields[di]);if(!title)title=fields[0]}
+  else if(di===0&&fields.length>1){
+    const m0=fields[0].match(DR),ix=m0?m0.index:0,before=strip(fields[0].slice(0,ix)),after=strip(fields[0].slice(ix));
+    place=before||null;title=[after].concat(fields.slice(1)).filter(Boolean).join(" · ")||before;
+  }
   else if(fields.length>1){title=strip(fields[di<0?0:0]);const rest=fields.slice(1).join(" · ");title=title?title+(rest?" · "+rest:""):rest}
   else title=strip(fields[0]||"")||clean.trim();
   if(!title)title=clean.trim().slice(0,120);
