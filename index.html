@@ -173,10 +173,11 @@ function gcal(i){
 function openEdit(id){
   const i=items.find(v=>v.id===id);if(!i)return;
   const dlg=$("#dlg");
-  dlg.innerHTML=`<form method="dialog" id="f"><label>Tipo<select name="type">${Object.keys(TYPES).map(k=>`<option value="${k}" ${i.type===k?"selected":""}>${TYPES[k]}</option>`).join("")}</select></label><label>Título<input name="title" value="${esc(i.title)}" required></label><label>Data<input type="date" name="date" value="${esc(i.date||"")}"></label><label>Hora<input type="time" name="time" value="${esc(i.time||"")}"></label><label>Local<input name="place" value="${esc(i.place||"")}"></label><label>Notas<textarea name="notes" rows="3">${esc(i.notes||"")}</textarea></label>${i.date&&i.type!=="nota"?`<div class="acts"><a class="sec2" target="_blank" rel="noopener" href="${esc(gcal(i))}">Google Agenda</a><button type="button" class="sec2" id="oneics">Apple / Outlook</button></div>`:""}<div class="ft"><button type="button" class="sec2" id="del" style="color:var(--red)">Excluir</button><span style="display:flex;gap:8px"><button type="button" class="sec2" id="cx">Cancelar</button><button class="go">Salvar</button></span></div></form>`;
+  dlg.innerHTML=`<form method="dialog" id="f"><label>Tipo<select name="type">${Object.keys(TYPES).map(k=>`<option value="${k}" ${i.type===k?"selected":""}>${TYPES[k]}</option>`).join("")}</select></label><label>Título<input name="title" value="${esc(i.title)}" required></label><label>Data<input type="date" name="date" value="${esc(i.date||"")}"></label><label>Hora<input type="time" name="time" value="${esc(i.time||"")}"></label><label>Local<input name="place" value="${esc(i.place||"")}"></label><label>Notas<textarea name="notes" rows="3">${esc(i.notes||"")}</textarea></label>${i.date&&i.type!=="nota"?`<div class="acts"><a class="sec2" target="_blank" rel="noopener" href="${esc(gcal(i))}">Google Agenda</a><button type="button" class="sec2" id="oneics">Calendário da Apple</button><button type="button" class="sec2" id="oneics2">Arquivo .ics</button></div>`:""}<div class="ft"><button type="button" class="sec2" id="del" style="color:var(--red)">Excluir</button><span style="display:flex;gap:8px"><button type="button" class="sec2" id="cx">Cancelar</button><button class="go">Salvar</button></span></div></form>`;
   dlg.showModal();
   $("#cx").onclick=()=>dlg.close();
-  if($("#oneics"))$("#oneics").onclick=()=>exportICS([i],"ollie-evento.ics");
+  if($("#oneics"))$("#oneics").onclick=()=>exportICS([i],"ollie-evento.ics","apple");
+  if($("#oneics2"))$("#oneics2").onclick=()=>exportICS([i],"ollie-evento.ics");
   $("#del").onclick=()=>{if($("#del").dataset.s){items=items.filter(v=>v.id!==id);save();dlg.close();render();toast("Excluída")}else{$("#del").dataset.s=1;$("#del").textContent="Confirmar exclusão"}};
   $("#f").onsubmit=()=>{const f=new FormData($("#f"));["type","title","date","time","place","notes"].forEach(k=>i[k]=(f.get(k)||"").trim()||null);if(i.type!=="tarefa")i.done=false;save();render();toast("Salva")};
 }
@@ -250,13 +251,13 @@ $("#review").addEventListener("click",e=>{
   if(e.target.id==="okd"||e.target.id==="okcal"){
     const dd=drafts.filter(d=>d.date&&d.type!=="nota"),n=drafts.length;
     items.push(...drafts);save();drafts=[];
-    if(e.target.id==="okcal"&&dd.length)exportICS(dd,"ollie-evento.ics");
+    if(e.target.id==="okcal"&&dd.length)exportICS(dd,"ollie-evento.ics","apple");
     toast(n+" salvos");say("");render();setFace("yay")}
   if(e.target.id==="nod"){drafts=[];say("");renderReview()}
 });
 
 /* exportar .ics */
-async function exportICS(list,fname){
+async function exportICS(list,fname,mode){
   const ev=list||items.filter(i=>i.date&&i.type!=="nota");
   if(!ev.length){toast("Nada com data para exportar");return}
   const z=s=>s.replace(/[\\;,]/g,m=>"\\"+m).replace(/\n/g,"\\n");
@@ -273,6 +274,7 @@ async function exportICS(list,fname){
   });
   L.push("END:VCALENDAR");
   const txt=L.join("\r\n"),fn=fname||"ollie.ics";
+  if(mode==="apple"){location.href="data:text/calendar;charset=utf-8,"+encodeURIComponent(txt);return}
   try{
     if(typeof claude!=="undefined"){const dl=await claude.use("downloads");if(!dl)throw 0;await dl.save({filename:fn,data:txt});toast("Calendário exportado");return}
     const f=new File([txt],fn,{type:"text/calendar"});
