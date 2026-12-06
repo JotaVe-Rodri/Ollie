@@ -259,7 +259,7 @@ $("#review").addEventListener("click",e=>{
 /* exportar .ics */
 function runShortcut(i){
   if(!i||!i.date){toast("Esse item não tem data");return}
-  const p={titulo:i.title,inicio:i.date+"T"+(i.time||"09:00")+":00",local:i.place||""};
+  const ini=i.date+"T"+(i.time||"09:00")+":00",p={titulo:i.title,"título":i.title,inicio:ini,"início":ini,local:i.place||""};
   const back=location.origin+location.pathname;
   location.href="shortcuts://x-callback-url/run-shortcut?name="+encodeURIComponent("Ollie Agenda")+"&input=text&text="+encodeURIComponent(JSON.stringify(p))+"&x-success="+encodeURIComponent(back);
 }
