@@ -257,6 +257,12 @@ $("#review").addEventListener("click",e=>{
 });
 
 /* exportar .ics */
+function runShortcut(i){
+  if(!i||!i.date){toast("Esse item não tem data");return}
+  const p={titulo:i.title,inicio:i.date+"T"+(i.time||"09:00")+":00",local:i.place||""};
+  const back=location.origin+location.pathname;
+  location.href="shortcuts://x-callback-url/run-shortcut?name="+encodeURIComponent("Ollie Agenda")+"&input=text&text="+encodeURIComponent(JSON.stringify(p))+"&x-success="+encodeURIComponent(back);
+}
 async function exportICS(list,fname,mode){
   const ev=list||items.filter(i=>i.date&&i.type!=="nota");
   if(!ev.length){toast("Nada com data para exportar");return}
@@ -274,7 +280,7 @@ async function exportICS(list,fname,mode){
   });
   L.push("END:VCALENDAR");
   const txt=L.join("\r\n"),fn=fname||"ollie.ics";
-  if(mode==="apple"){location.href="data:text/calendar;charset=utf-8,"+encodeURIComponent(txt);return}
+  if(mode==="apple"){runShortcut(ev[0]);return}
   try{
     if(typeof claude!=="undefined"){const dl=await claude.use("downloads");if(!dl)throw 0;await dl.save({filename:fn,data:txt});toast("Calendário exportado");return}
     const f=new File([txt],fn,{type:"text/calendar"});
