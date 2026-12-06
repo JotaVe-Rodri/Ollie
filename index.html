@@ -181,6 +181,41 @@ function openEdit(id){
   $("#f").onsubmit=()=>{const f=new FormData($("#f"));["type","title","date","time","place","notes"].forEach(k=>i[k]=(f.get(k)||"").trim()||null);if(i.type!=="tarefa")i.done=false;save();render();toast("Salva")};
 }
 
+/* leitura local do texto (sem internet) */
+function localParse(text){
+  const clean=text.replace(/[*_`#]/g,"").replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE0F}]/gu,"");
+  const fields=clean.split(/\t|\n/).map(x=>x.trim()).filter(Boolean);
+  const DR=/(\d{1,2})[\/.-](\d{1,2})(?:[\/.-](\d{2,4}))?/,TR=/(\d{1,2})(?::|h)(\d{2})?\s*h?/i;
+  const WD=/\b(domingo|segunda|ter[cç]a|quarta|quinta|sexta|s[aá]bado)(?:-feira)?\b/i,WN={domingo:0,segunda:1,terca:2,"terça":2,quarta:3,quinta:4,sexta:5,sabado:6,"sábado":6};
+  const t=today(),now=new Date();
+  let date=null,time=null,di=-1;
+  for(let k=0;k<fields.length&&!date;k++){
+    const m=fields[k].match(DR);
+    if(m){let d=+m[1],mo=+m[2],y=m[3]?+m[3]:now.getFullYear();if(y<100)y+=2000;
+      if(mo>=1&&mo<=12&&d>=1&&d<=31){const c=y+"-"+pad(mo)+"-"+pad(d);date=(!m[3]&&c<t)?(y+1)+"-"+pad(mo)+"-"+pad(d):c;di=k}}
+  }
+  if(!date)for(let k=0;k<fields.length&&!date;k++){
+    const f=fields[k].toLowerCase();
+    if(/depois de amanh[ãa]/.test(f)){date=addDays(t,2);di=k}
+    else if(/\bamanh[ãa](?!\w)/.test(f)){date=addDays(t,1);di=k}
+    else if(/\bhoje\b/.test(f)){date=t;di=k}
+    else{const w=fields[k].match(WD);if(w){const n=WN[w[1].toLowerCase()];let diff=(n-now.getDay()+7)%7;if(!diff)diff=7;date=addDays(t,diff);di=k}}
+  }
+  for(let k=0;k<fields.length&&!time;k++){
+    const f=fields[k].replace(DR,"");const m=f.match(TR);
+    if(m&&+m[1]<24&&(!m[2]||+m[2]<60)){time=pad(+m[1])+":"+(m[2]||"00")}
+  }
+  const strip=s=>{let r=s.replace(DR,"").replace(TR,"").replace(/depois de amanh[ãa]|\bamanh[ãa](?!\w)|\bhoje\b/gi,"").replace(WD,"");
+    for(let n=0;n<4;n++)r=r.replace(/^[\s\-–—·:,]+|[\s\-–—·:,]+$/g,"").replace(/^(?:às?|ás|as|em|no dia|dia|para|pra)\s+/i,"").replace(/\s+(?:às?|ás|as|em|no|dia|para|pra)$/i,"");
+    return r.trim()};
+  let title="",place=null;
+  if(di>0){place=fields[0];const rest=fields.slice(di+1);title=rest.length?rest.join(" · "):strip(fields[di]);if(!title)title=fields[0]}
+  else if(fields.length>1){title=strip(fields[di<0?0:0]);const rest=fields.slice(1).join(" · ");title=title?title+(rest?" · "+rest:""):rest}
+  else title=strip(fields[0]||"")||clean.trim();
+  if(!title)title=clean.trim().slice(0,120);
+  return{id:uid(),type:date&&time?"evento":"tarefa",title:title,date:date,time:time,place:place,notes:fields.length>1?fields.join("\n"):null,done:false};
+}
+
 /* captura */
 const DRAFT_PROMPT=(text)=>{const d=new Date();return`Você é o Oli, o assistente do app Ollie, de organização pessoal: calma, direta, gentil, frases curtas. Hoje é ${DOW[d.getDay()]}, ${today()}, agora ${pad(d.getHours())}:${pad(d.getMinutes())}.
 Transforme a mensagem em itens. Tipos: "evento" = compromisso com data e hora; "lembrete" = aviso em horário específico; "tarefa" = algo a fazer (date é o prazo, se houver); "nota" = informação para guardar.
@@ -198,20 +233,25 @@ async function capture(){
     drafts=(r.items||[]).filter(x=>x&&x.title).map(x=>({id:uid(),type:TYPES[x.type]?x.type:"nota",title:String(x.title),date:x.date||null,time:x.time||null,place:x.place||null,notes:x.notes||null,done:false}));
     say(r.reply||"Pronto. Confira antes de salvar.","happy");
   }catch(e){
-    drafts=[{id:uid(),type:"tarefa",title:text,date:null,time:null,place:null,notes:null,done:false}];
-    say(e&&e.code==="rate_limited"?"Muitos pedidos agora. Anotei como tarefa; ajuste ao salvar.":"Sem o assistente por aqui. Anotei como tarefa; ajuste ao salvar.","oops");
+    drafts=[localParse(text)];
+    const d0=drafts[0];
+    say(d0.date?"Entendi a data"+(d0.time?" e o horário":"")+" pelo texto. Confira antes de salvar.":"Anotei como tarefa. Se for um compromisso, toque nele depois e coloque a data.",d0.date?"happy":"think");
   }
   $("#inp").value="";go.disabled=false;go.textContent="Anotar";renderReview();
 }
 $("#go").onclick=capture;
 $("#inp").addEventListener("keydown",e=>{if(e.key==="Enter")capture()});
 function renderReview(){
-  $("#review").innerHTML=drafts.length?`<h2>Revisar ${drafts.length} ${drafts.length===1?"item":"itens"}</h2><div class="list rv">${drafts.map(d=>`<div class="row"><span class="dot ${d.type}" style="margin-top:7px"></span><div class="main"><span class="t">${esc(d.title)}</span><span class="m">${esc([TYPES[d.type],d.date?fmtDay(d.date):"",d.time,d.place].filter(Boolean).join(" · "))}</span></div><button class="sec2" data-rm="${d.id}" aria-label="Remover">✕</button></div>`).join("")}</div><div class="acts"><button class="go" id="okd">Salvar</button><button class="sec2" id="nod">Descartar</button></div>`:"";
+  $("#review").innerHTML=drafts.length?`<h2>Revisar ${drafts.length} ${drafts.length===1?"item":"itens"}</h2><div class="list rv">${drafts.map(d=>`<div class="row"><span class="dot ${d.type}" style="margin-top:7px"></span><div class="main"><span class="t">${esc(d.title)}</span><span class="m">${esc([TYPES[d.type],d.date?fmtDay(d.date):"",d.time,d.place].filter(Boolean).join(" · "))}</span></div><button class="sec2" data-rm="${d.id}" aria-label="Remover">✕</button></div>`).join("")}</div><div class="acts">${drafts.some(d=>d.date&&d.type!=="nota")?`<button class="go" id="okcal">Salvar e adicionar à agenda</button><button class="sec2" id="okd">Só salvar</button>`:`<button class="go" id="okd">Salvar</button>`}<button class="sec2" id="nod">Descartar</button></div>`:"";
 }
 $("#review").addEventListener("click",e=>{
   const rm=e.target.closest("[data-rm]");
   if(rm){drafts=drafts.filter(d=>d.id!==rm.dataset.rm);renderReview();return}
-  if(e.target.id==="okd"){items.push(...drafts);save();toast(drafts.length+" salvos");drafts=[];say("");render();setFace("yay")}
+  if(e.target.id==="okd"||e.target.id==="okcal"){
+    const dd=drafts.filter(d=>d.date&&d.type!=="nota"),n=drafts.length;
+    items.push(...drafts);save();drafts=[];
+    if(e.target.id==="okcal"&&dd.length)exportICS(dd,"ollie-evento.ics");
+    toast(n+" salvos");say("");render();setFace("yay")}
   if(e.target.id==="nod"){drafts=[];say("");renderReview()}
 });
 
@@ -227,7 +267,9 @@ async function exportICS(list,fname){
     if(i.time){const t=i.time.replace(":","")+"00";const e=new Date(i.date+"T"+i.time);e.setHours(e.getHours()+1);L.push("DTSTART:"+d+"T"+t,"DTEND:"+ymd(e).replace(/-/g,"")+"T"+pad(e.getHours())+pad(e.getMinutes())+"00")}
     else L.push("DTSTART;VALUE=DATE:"+d,"DTEND;VALUE=DATE:"+addDays(i.date,1).replace(/-/g,""));
     if(i.place)L.push("LOCATION:"+z(i.place));if(i.notes)L.push("DESCRIPTION:"+z(i.notes));
-    L.push("BEGIN:VALARM",i.time?"TRIGGER:-PT15M":"TRIGGER;RELATED=START:PT9H","ACTION:DISPLAY","DESCRIPTION:"+z(i.title),"END:VALARM","END:VEVENT");
+    const al=tr=>L.push("BEGIN:VALARM","TRIGGER"+tr,"ACTION:DISPLAY","DESCRIPTION:"+z(i.title),"END:VALARM");
+    if(i.time){al(":-P1D");al(":-PT1H")}else al(";RELATED=START:PT9H");
+    L.push("END:VEVENT");
   });
   L.push("END:VCALENDAR");
   const txt=L.join("\r\n"),fn=fname||"ollie.ics";
