@@ -230,8 +230,13 @@ async function exportICS(list,fname){
     L.push("BEGIN:VALARM",i.time?"TRIGGER:-PT15M":"TRIGGER;RELATED=START:PT9H","ACTION:DISPLAY","DESCRIPTION:"+z(i.title),"END:VALARM","END:VEVENT");
   });
   L.push("END:VCALENDAR");
-  try{const dl=await claude.use("downloads");if(!dl)throw 0;await dl.save({filename:fname||"ollie.ics",data:L.join("\r\n")});toast("Calendário exportado")}
-  catch(e){toast("Não foi possível salvar o arquivo aqui")}
+  const txt=L.join("\r\n"),fn=fname||"ollie.ics";
+  try{
+    if(typeof claude!=="undefined"){const dl=await claude.use("downloads");if(!dl)throw 0;await dl.save({filename:fn,data:txt});toast("Calendário exportado");return}
+    const f=new File([txt],fn,{type:"text/calendar"});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:"Ollie"});return}
+    const el=document.createElement("a");el.href=URL.createObjectURL(new Blob([txt],{type:"text/calendar"}));el.download=fn;document.body.appendChild(el);el.click();el.remove();toast("Calendário exportado")
+  }catch(e){if(!e||e.name!=="AbortError")toast("Não foi possível exportar")}
 }
 
 const h=location.hash.slice(1);if(TABN[h])tab=h;
